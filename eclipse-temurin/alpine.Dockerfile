@@ -34,9 +34,8 @@ RUN \
   ! grep -E '^Owner: .*(emSign|CN=AAA Certificate Services)' /tmp/cacerts.txt && \
   rm /tmp/cacerts.txt
 
-# Install sbt with the base image's busybox wget. Downloaded to a file first: in
-# `wget | tar` the exit status is tar's, so a failed download would not fail the
-# build. /usr/local/bin/sbt must be a symlink: the sbt script looks for
+# Install sbt with the base image's busybox wget. Fail if sbt-launch.jar is
+# missing, and keep /usr/local/bin/sbt a symlink: the sbt script looks for
 # sbt-launch.jar and sbtn next to where it resolves to, and downloads them on
 # every run otherwise.
 RUN \
