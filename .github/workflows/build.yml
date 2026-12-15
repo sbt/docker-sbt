@@ -239,6 +239,10 @@ jobs:
           SBT_VERSION=${{ matrix.sbt }}
           SCALA_VERSION=${{ matrix.scala }}
         cache-to: type=gha,mode=max,scope=${{ matrix.key }}-${{ matrix.platformId }}
+    - name: Test sbt finds its bundled launcher
+      # the sbt script looks for sbt-launch.jar next to itself, after resolving
+      # symlinks; without it, it downloads the launcher from Maven Central
+      run: docker run --rm scala-sbt:test /bin/sh -c 'test -f "$(dirname "$(readlink -f "$(command -v sbt)")")/sbt-launch.jar"'
     - name: Test image as root (default)
       # fully boot sbt (not just --script-version): this is the default run path
       # and the only one that follows the /root/.sbt and /root/.cache symlinks,

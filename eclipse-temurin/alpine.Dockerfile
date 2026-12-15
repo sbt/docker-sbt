@@ -1,32 +1,4 @@
-# Use a multi-stage build to reduce the size of the final image
-# The builder will install curl, bc and ca-certificates which are needed to install sbt.
-# The final image will only contain bash, git, rpm and sbt.
-
 ARG BASE_IMAGE_TAG
-FROM eclipse-temurin:${BASE_IMAGE_TAG:-21.0.2_13-jdk-alpine} AS builder
-
-ARG SCALA_VERSION=3.4.0
-ARG SBT_VERSION=1.10.7
-ARG USER_ID=1001
-ARG GROUP_ID=1001
-
-# Install dependencies
-RUN apk add wget ca-certificates bash curl bc
-
-# Update certificates, still needed?
-RUN update-ca-certificates
-
-# Install sbt. Downloaded to a file first: in `curl | tar` the exit status is
-# tar's, so a failed download would not fail the build.
-RUN \
-    curl -fsSL -o /tmp/sbt.tgz https://github.com/sbt/sbt/releases/download/v$SBT_VERSION/sbt-$SBT_VERSION.tgz && \
-    tar xfz /tmp/sbt.tgz -C /usr/local && \
-    rm /tmp/sbt.tgz && \
-    test -f /usr/local/sbt/bin/sbt-launch.jar && \
-    ln -s /usr/local/sbt/bin/* /usr/local/bin/ && \
-    sbt --script-version
-
-# Start a new stage for the final image
 FROM eclipse-temurin:${BASE_IMAGE_TAG:-21.0.2_13-jdk-alpine}
 
 ARG SCALA_VERSION=3.4.0
@@ -34,6 +6,7 @@ ARG SBT_VERSION=1.9.9
 ARG USER_ID=1001
 ARG GROUP_ID=1001
 
+# Install git and rpm for sbt-native-packager (see https://github.com/sbt/docker-sbt/pull/114)
 RUN apk add --no-cache bash git rpm
 
 # Distrust the compromised eMudhra/emSign CAs (CVE-2026-91403, see
@@ -61,8 +34,19 @@ RUN \
   ! grep -E '^Owner: .*(emSign|CN=AAA Certificate Services)' /tmp/cacerts.txt && \
   rm /tmp/cacerts.txt
 
-COPY --from=builder /usr/local/sbt /usr/local/sbt
-COPY --from=builder /usr/local/bin/sbt /usr/local/bin/sbt
+# Install sbt with the base image's busybox wget. Fail if sbt-launch.jar is
+# missing, and keep /usr/local/bin/sbt a symlink: the sbt script looks for
+# sbt-launch.jar and sbtn next to where it resolves to, and downloads them on
+# every run otherwise.
+RUN \
+  wget -q -O /tmp/sbt.tgz "https://github.com/sbt/sbt/releases/download/v$SBT_VERSION/sbt-$SBT_VERSION.tgz" && \
+  tar xfz /tmp/sbt.tgz -C /usr/local && \
+  rm /tmp/sbt.tgz && \
+  test -f /usr/local/sbt/bin/sbt-launch.jar && \
+  chown -R root:root /usr/local/sbt && \
+  chmod -R 755 /usr/local/sbt && \
+  ln -s /usr/local/sbt/bin/sbt /usr/local/bin/sbt && \
+  sbt --script-version
 
 # Add and use user sbtuser
 RUN addgroup -g $GROUP_ID sbtuser && adduser -D -u $USER_ID -G sbtuser sbtuser

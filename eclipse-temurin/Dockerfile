@@ -56,8 +56,8 @@ RUN \
   ! grep -E '^Owner: .*(emSign|CN=AAA Certificate Services)' /tmp/cacerts.txt && \
   rm /tmp/cacerts.txt
 
-# Install sbt. Downloaded to a file first: in `curl | tar` the exit status is
-# tar's, so a failed download would not fail the build.
+# Install sbt. Fail if sbt-launch.jar is missing: sbt would download it on every
+# run instead.
 RUN \
   curl -fsSL -o /tmp/sbt.tgz "https://github.com/sbt/sbt/releases/download/v$SBT_VERSION/sbt-$SBT_VERSION.tgz" && \
   tar xfz /tmp/sbt.tgz -C /usr/share && \
