@@ -252,12 +252,13 @@ jobs:
       # launch sbt, which exercises the temp/HOME writes that previously failed
       run: docker run --rm -u 1234 -w /home/sbtuser scala-sbt:test /bin/bash -c "touch build.sbt && sbt exit"
     - name: Test image as an arbitrary uid from a project directory (issue #434)
-      # the documented SBT_OPTS workaround: sbt must use the image's home, not
-      # write its own into the project (JDK 17 otherwise creates a "?" dir).
-      # A tmpfs, not /tmp, as /tmp is where sbt puts its temp files.
+      # the uid has no passwd entry, so sbt must use $HOME, not write its own
+      # into the project (on JDK 17 a "?" dir before launcher 1.7.1, see
+      # sbt/sbt#9931). A tmpfs, not /tmp, as /tmp is where sbt puts its temp
+      # files.
       run: |
         docker run --rm -u 1234 --tmpfs /work:mode=1777 -w /work \
-          -e SBT_OPTS=-Duser.home=/home/sbtuser scala-sbt:test /bin/bash -c '
+          scala-sbt:test /bin/bash -c '
           touch build.sbt && sbt exit &&
           for d in "?" .sbt .cache; do [ ! -e "$d" ] || { echo "sbt wrote $d into the project"; exit 1; }; done'
     - name: Log in to DockerHub (read-write, for push)

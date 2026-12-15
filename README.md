@@ -36,9 +36,9 @@ of the images below. A non-LTS JDK is replaced by the next release, so its tags
 stop being updated then.
 
 * eclipse-temurin
-* eclipse-temurin-alpine (sbt 2.x runs the JVM client instead of the native
-  `sbtn` client, which has no musl build yet, see
-  [sbt/sbt#9319](https://github.com/sbt/sbt/issues/9319))
+* eclipse-temurin-alpine (on arm64, sbt 2.x runs the JVM client instead of the
+  native `sbtn` client, which has no musl build for aarch64 yet, see
+  [oracle/graal#5872](https://github.com/oracle/graal/issues/5872))
 * amazoncorretto-al2023 (amd64 only)
 
 ## Fat images (deprecated) ##
@@ -178,18 +178,11 @@ You can also run as an arbitrary user id, as OpenShift does. `HOME` is set to
 that `-u <uid>` joins by default, so keep that group (`-u <uid>` or
 `-u <uid>:0`, not `-u <uid>:<gid>`).
 
-The JVM takes its home from the uid's passwd entry rather than `$HOME`, so sbt
-can miss `/home/sbtuser`: it then ignores the image's cache and writes `.sbt`
-and `.cache` into the working directory. This happens:
-
-* On Podman with any JDK: Podman adds a passwd entry for the uid with the
-  working directory as its home. `--passwd=false` avoids that on JDK 21+.
-* On JDK 17 when the uid has no passwd entry (Docker): the home becomes `?`, so
-  sbt writes into a `?` directory
-  ([sbt/sbt#9931](https://github.com/sbt/sbt/issues/9931)). JDK 21+ fall back to
-  `$HOME`.
-
-Point sbt at the image's home to avoid both:
+The JVM takes its home from the uid's passwd entry rather than `$HOME`. With
+no passwd entry for the uid (Docker), sbt falls back to `$HOME`. Podman,
+however, adds a passwd entry with the working directory as its home, so sbt
+ignores the image's cache and writes `.sbt` and `.cache` into the working
+directory. Run Podman with `--passwd=false`, or point sbt at the image's home:
 
 ```
 docker run -it --rm -u 1234 -w /home/sbtuser -e SBT_OPTS=-Duser.home=/home/sbtuser sbtscala/scala-sbt:eclipse-temurin-25_2.x
