@@ -16,9 +16,13 @@ RUN apk add wget ca-certificates bash curl bc
 # Update certificates, still needed?
 RUN update-ca-certificates
 
-# Install sbt
+# Install sbt. Downloaded to a file first: in `curl | tar` the exit status is
+# tar's, so a failed download would not fail the build.
 RUN \
-    curl -fsL --show-error https://github.com/sbt/sbt/releases/download/v$SBT_VERSION/sbt-$SBT_VERSION.tgz | tar xfz - -C /usr/local && \
+    curl -fsSL -o /tmp/sbt.tgz https://github.com/sbt/sbt/releases/download/v$SBT_VERSION/sbt-$SBT_VERSION.tgz && \
+    tar xfz /tmp/sbt.tgz -C /usr/local && \
+    rm /tmp/sbt.tgz && \
+    test -f /usr/local/sbt/bin/sbt-launch.jar && \
     ln -s /usr/local/sbt/bin/* /usr/local/bin/ && \
     sbt --script-version
 
@@ -40,7 +44,9 @@ RUN apk add --no-cache bash git rpm
 RUN \
   sed -i -E 's#^mozilla/(emSign_.*|AAA_Certificate_Services\.crt)$#!&#' /etc/ca-certificates.conf && \
   update-ca-certificates && \
-  ! trust list --filter=ca-anchors | grep -E '^ *label: (emSign|AAA Certificate Services)'
+  trust list --filter=ca-anchors > /tmp/anchors.txt && \
+  ! grep -E '^ *label: (emSign|AAA Certificate Services)' /tmp/anchors.txt && \
+  rm /tmp/anchors.txt
 
 # Then in the JDK's own trust store, which the JVM reads instead of the system
 # one (except on Amazon Linux, where it is generated from it). Also drop the
@@ -51,7 +57,9 @@ RUN \
   keytool -list -v -cacerts -storepass changeit \
     | awk -F': ' '/^Alias name:/ { a = $2 } /^Owner:/ && /emSign|CN=AAA Certificate Services/ { print a }' \
     | while IFS= read -r alias; do keytool -delete -cacerts -storepass changeit -alias "$alias"; done && \
-  ! keytool -list -v -cacerts -storepass changeit | grep -E '^Owner: .*(emSign|CN=AAA Certificate Services)'
+  keytool -list -v -cacerts -storepass changeit > /tmp/cacerts.txt && \
+  ! grep -E '^Owner: .*(emSign|CN=AAA Certificate Services)' /tmp/cacerts.txt && \
+  rm /tmp/cacerts.txt
 
 COPY --from=builder /usr/local/sbt /usr/local/sbt
 COPY --from=builder /usr/local/bin/sbt /usr/local/bin/sbt
