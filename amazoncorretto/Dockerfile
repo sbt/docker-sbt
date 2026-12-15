@@ -44,7 +44,9 @@ RUN \
         trust extract --format=pem-bundle --filter="$uri" "/etc/pki/ca-trust/source/blocklist/emudhra-$n.pem"; \
       done && \
   update-ca-trust && \
-  ! trust list --filter=ca-anchors | grep -E '^ *label: (emSign|AAA Certificate Services)'
+  trust list --filter=ca-anchors > /tmp/anchors.txt && \
+  ! grep -E '^ *label: (emSign|AAA Certificate Services)' /tmp/anchors.txt && \
+  rm /tmp/anchors.txt
 
 # Then in the JDK's own trust store, which the JVM reads instead of the system
 # one (except on Amazon Linux, where it is generated from it). Also drop the
@@ -55,11 +57,17 @@ RUN \
   keytool -list -v -cacerts -storepass changeit \
     | awk -F': ' '/^Alias name:/ { a = $2 } /^Owner:/ && /emSign|CN=AAA Certificate Services/ { print a }' \
     | while IFS= read -r alias; do keytool -delete -cacerts -storepass changeit -alias "$alias"; done && \
-  ! keytool -list -v -cacerts -storepass changeit | grep -E '^Owner: .*(emSign|CN=AAA Certificate Services)'
+  keytool -list -v -cacerts -storepass changeit > /tmp/cacerts.txt && \
+  ! grep -E '^Owner: .*(emSign|CN=AAA Certificate Services)' /tmp/cacerts.txt && \
+  rm /tmp/cacerts.txt
 
-# Install sbt
+# Install sbt. Downloaded to a file first: in `curl | tar` the exit status is
+# tar's, so a failed download would not fail the build.
 RUN \
-  curl -fsL --show-error "https://github.com/sbt/sbt/releases/download/v$SBT_VERSION/sbt-$SBT_VERSION.tgz" | tar xfz - -C /usr/share && \
+  curl -fsSL -o /tmp/sbt.tgz "https://github.com/sbt/sbt/releases/download/v$SBT_VERSION/sbt-$SBT_VERSION.tgz" && \
+  tar xfz /tmp/sbt.tgz -C /usr/share && \
+  rm /tmp/sbt.tgz && \
+  test -f /usr/share/sbt/bin/sbt-launch.jar && \
   chown -R root:root /usr/share/sbt && \
   chmod -R 755 /usr/share/sbt && \
   ln -s /usr/share/sbt/bin/sbt /usr/local/bin/sbt
