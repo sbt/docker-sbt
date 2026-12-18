@@ -95,6 +95,8 @@ WORKDIR /home/sbtuser
 # picks the sbt version at runtime anyway), so we only create ~/.sbt and ~/.cache,
 # which the root symlinks below point at. The dirs must exist or those symlinks
 # dangle and `docker run ... sbt` fails as root in the launcher (see #401).
+# The warmup downloads from Maven Central, which throttles shared CI IPs
+# (HTTP 429, Retry-After ~60s), so it is retried after a pause.
 RUN \
   umask 0002 && \
   if [ -n "${SCALA_VERSION}" ]; then \
@@ -104,7 +106,11 @@ RUN \
     echo "sbt.version=${SBT_VERSION}" > project/build.properties && \
     echo "// force sbt compiler-bridge download" > project/Dependencies.scala && \
     echo "case object Temp" > Temp.scala && \
-    sbt compile && \
+    for i in 1 2 3; do \
+      sbt compile && break; \
+      if [ "$i" = 3 ]; then echo "sbt warmup failed 3 times, giving up"; exit 1; fi; \
+      echo "sbt warmup failed (attempt $i of 3), retrying in 90s"; sleep 90; \
+    done && \
     rm -r project && rm build.sbt && rm Temp.scala && rm -r target ; \
   else \
     mkdir -p .sbt .cache ; \
