@@ -89,6 +89,8 @@ USER sbtuser
 WORKDIR /home/sbtuser
 
 # Prepare sbt (warm cache)
+# The warmup downloads from Maven Central, which throttles shared CI IPs
+# (HTTP 429, Retry-After ~60s), so it is retried after a pause.
 RUN \
   umask 0002 && \
   sbt --script-version && \
@@ -97,7 +99,11 @@ RUN \
   echo "sbt.version=${SBT_VERSION}" > project/build.properties && \
   echo "// force sbt compiler-bridge download" > project/Dependencies.scala && \
   echo "case object Temp" > Temp.scala && \
-  sbt compile && \
+  for i in 1 2 3; do \
+    sbt compile && break; \
+    if [ "$i" = 3 ]; then echo "sbt warmup failed 3 times, giving up"; exit 1; fi; \
+    echo "sbt warmup failed (attempt $i of 3), retrying in 90s"; sleep 90; \
+  done && \
   rm -r project && rm build.sbt && rm Temp.scala && rm -r target
 
 # Link everything into root as well
